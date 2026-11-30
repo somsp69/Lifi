@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Li-Fi Messenger</title>
+
+<style>
+body {
+  background: #101827;
+  color: white;
+  font-family: Arial;
+  text-align: center;
+  padding: 25px;
+}
+.container {
+  max-width: 400px;
+  margin: auto;
+  background: #1e293b;
+  padding: 25px;
+  border-radius: 18px;
+}
+input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 15px;
+  margin: 15px 0;
+  border-radius: 8px;
+  border: none;
+  font-size: 17px;
+}
+button {
+  padding: 14px 22px;
+  border: none;
+  border-radius: 8px;
+  font-size: 16px;
+  margin: 8px;
+  cursor: pointer;
+}
+#connect { background: #2563eb; color: white; }
+#send { background: #16a34a; color: white; }
+#status { color: #94a3b8; }
+</style>
+</head>
+
+<body>
+<div class="container">
+  <h1>Li-Fi Messenger</h1>
+  <p>Phone Flashlight Transmitter</p>
+
+  <button id="connect" onclick="connectFlash()">
+    Enable Flashlight
+  </button>
+
+  <input id="message"
+    maxlength="15"
+    placeholder="Enter message (15 characters)">
+
+  <button id="send" onclick="sendMessage()">
+    SEND MESSAGE
+  </button>
+
+  <p id="count">0 / 15 characters</p>
+  <p id="status">Not connected</p>
+</div>
+
+<script>
+let track = null;
+let connected = false;
+let busy = false;
+
+const BIT_TIME = 5;
+
+const sleep = ms =>
+  new Promise(resolve => setTimeout(resolve, ms));
+
+async function flash(on) {
+  await track.applyConstraints({
+    advanced: [{ torch: on }]
+  });
+}
+
+async function connectFlash() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment" },
+      audio: false
+    });
+
+    track = stream.getVideoTracks()[0];
+
+    if (!track.getCapabilities ||
+        !track.getCapabilities().torch) {
+      throw new Error("Flashlight control unsupported");
+    }
+
+    await flash(false);
+    connected = true;
+
+    document.getElementById("status").innerText =
+      "Flashlight ready";
+
+  } catch (e) {
+    document.getElementById("status").innerText =
+      "Error: " + e.message;
+  }
+}
+
+async function sendBit(bit) {
+  await flash(bit === 1);
+  await sleep(BIT_TIME);
+}
+
+async function sendByte(value) {
+  for (let i = 7; i >= 0; i--) {
+    await sendBit((value >> i) & 1);
+  }
+}
+
+async function sendMessage() {
+  if (!connected || busy) {
+    alert("Connect flashlight first!");
+    return;
+  }
+
+  const msg = document.getElementById("message").value;
+  const bytes = new TextEncoder().encode(msg);
+
+  if (!msg || bytes.length > 15) {
+    alert("Enter 1–15 ASCII characters!");
+    return;
+  }
+
+  busy = true;
+
+  try {
+    document.getElementById("status").innerText =
+      "Transmitting...";
+
+    // Synchronisation
+    await sendByte(0xAA);
+    await sendByte(0x55);
+
+    // Length
+    await sendByte(bytes.length);
+
+    // Message
+    for (const byte of bytes) {
+      await sendByte(byte);
+    }
+
+    await flash(false);
+
+    document.getElementById("status").innerText =
+      "Transmission complete!";
+
+  } catch (e) {
+    await flash(false).catch(() => {});
+    document.getElementById("status").innerText =
+      "Transmission failed";
+  }
+
+  busy = false;
+}
+
+document.getElementById("message").addEventListener(
+  "input", e => {
+    document.getElementById("count").innerText =
+      new TextEncoder().encode(e.target.value).length + " / 15 bytes";
+  }
+);
+</script>
+</body>
+</html>
