@@ -3,60 +3,74 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-<title>Li-Fi Messenger</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Li-Fi 10 Message Transmitter</title>
 
 <style>
+* {
+  box-sizing: border-box;
+}
+
 body {
+  margin: 0;
+  padding: 20px;
   background: #101827;
   color: white;
   font-family: Arial, sans-serif;
   text-align: center;
-  padding: 25px 12px;
 }
 
 .container {
-  max-width: 400px;
+  max-width: 430px;
   margin: auto;
   background: #1e293b;
-  padding: 25px;
+  padding: 22px;
   border-radius: 18px;
 }
 
-input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 15px;
-  margin: 18px 0;
-  border-radius: 8px;
-  border: none;
-  font-size: 17px;
+h1 {
+  color: #38bdf8;
+}
+
+.subtitle {
+  color: #cbd5e1;
 }
 
 button {
-  padding: 14px 22px;
+  width: 100%;
+  padding: 15px;
+  margin: 6px 0;
   border: none;
-  border-radius: 9px;
+  border-radius: 10px;
   font-size: 16px;
-  margin: 8px;
-  cursor: pointer;
+  font-weight: bold;
+  background: #334155;
+  color: white;
 }
 
-#connect {
+button:disabled {
+  opacity: 0.45;
+}
+
+.connect {
   background: #2563eb;
-  color: white;
 }
 
-#send {
-  background: #16a34a;
-  color: white;
+.message {
+  background: #087f5b;
 }
 
 #status {
-  color: #94a3b8;
+  margin-top: 18px;
+  color: #38bdf8;
+  min-height: 24px;
 }
 
+.note {
+  font-size: 12px;
+  color: #94a3b8;
+  line-height: 1.5;
+}
 </style>
 </head>
 
@@ -64,206 +78,200 @@ button {
 
 <div class="container">
 
-<h1>Li-Fi Messenger</h1>
+<h1>LI-FI TRANSMITTER</h1>
 
-<p>Transmit messages using light</p>
+<p class="subtitle">
+Send messages using your phone flashlight
+</p>
 
 <h2>📱 → 💡 → 📡</h2>
 
-<button id="connect" onclick="connectFlash()">
-ENABLE FLASHLIGHT
+<button class="connect" id="connect">
+CONNECT PHONE FLASHLIGHT
 </button>
 
-<input
-  type="text"
-  id="message"
-  maxlength="15"
-  placeholder="Enter message (15 characters)"
->
+<p id="status">Please connect your flashlight</p>
 
-<p id="count">0 / 15 characters</p>
+<hr>
 
-<button id="send" onclick="sendMessage()">
-SEND MESSAGE
-</button>
+<h3>SELECT A MESSAGE</h3>
 
-<p id="status">Not connected</p>
+<div id="buttons"></div>
+
+<p class="note">
+Maximum 10 predefined messages.<br>
+Keep the phone flashlight facing the LDR sensor.
+</p>
 
 </div>
 
 <script>
+
+const BIT_TIME = 300;
+
+const messages = [
+  "hi",
+  "hello",
+  "good morning",
+  "good afternoon",
+  "what is your name",
+  "how old are you",
+  "how was our project",
+  "please rate us",
+  "our project lifi",
+  "good afternoon"
+];
 
 let stream = null;
 let track = null;
 let connected = false;
 let busy = false;
 
-// TRANSMISSION SPEED
-// Must match Arduino receiver: 100 ms
-const BIT_TIME = 100;
+const statusText = document.getElementById("status");
+const connectButton = document.getElementById("connect");
+const buttonsContainer = document.getElementById("buttons");
 
+// Create 10 buttons automatically
+messages.forEach((message, index) => {
+
+  const button = document.createElement("button");
+
+  button.className = "message";
+
+  button.textContent =
+    (index + 1) + ". " + message;
+
+  button.disabled = true;
+
+  button.addEventListener("click", () => {
+    transmit(index + 1);
+  });
+
+  buttonsContainer.appendChild(button);
+
+});
+
+// Wait function
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-// Enable phone flashlight
-async function connectFlash() {
-
-  try {
-
-    document.getElementById("status").innerText =
-      "Requesting camera permission...";
-
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: { ideal: "environment" }
-      },
-      audio: false
-    });
-
-    track = stream.getVideoTracks()[0];
-
-    if (!track.getCapabilities ||
-        !track.getCapabilities().torch) {
-
-      throw new Error("Phone flashlight control unsupported");
-
-    }
-
-    await setFlash(false);
-
-    connected = true;
-
-    document.getElementById("status").innerText =
-      "Flashlight connected!";
-
-  } catch (error) {
-
-    document.getElementById("status").innerText =
-      "Error: " + error.message;
-
-  }
-
-}
-
-// Switch flashlight
-async function setFlash(on) {
+// Control phone flashlight
+async function setTorch(enabled) {
 
   await track.applyConstraints({
-    advanced: [{ torch: on }]
+    advanced: [{ torch: enabled }]
   });
 
 }
 
-// Send one bit
-async function sendBit(bit) {
-
-  await setFlash(bit === 1);
-
-  await sleep(BIT_TIME);
-
-}
-
-// Send one byte (8 bits)
-async function sendByte(value) {
-
-  for (let i = 7; i >= 0; i--) {
-
-    const bit = (value >> i) & 1;
-
-    await sendBit(bit);
-
-  }
-
-}
-
-// Send complete message
-async function sendMessage() {
-
-  if (!connected) {
-
-    alert("Enable flashlight first!");
-
-    return;
-
-  }
-
-  if (busy) return;
-
-  const message =
-    document.getElementById("message").value;
-
-  const bytes =
-    new TextEncoder().encode(message);
-
-  if (!message.trim()) {
-
-    alert("Enter a message!");
-
-    return;
-
-  }
-
-  if (bytes.length > 15) {
-
-    alert("Maximum 15 ASCII characters!");
-
-    return;
-
-  }
-
-  busy = true;
-
-  const status =
-    document.getElementById("status");
+// Connect flashlight
+connectButton.addEventListener("click", async () => {
 
   try {
 
-    status.innerText = "Transmitting...";
+    statusText.textContent = "Requesting camera permission...";
 
-    // Synchronisation
-    await sendByte(0xAA);
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: { ideal: "environment" }
+      }
+    });
 
-    await sendByte(0x55);
+    track = stream.getVideoTracks()[0];
 
-    // Message length
-    await sendByte(bytes.length);
+    const capabilities = track.getCapabilities();
 
-    // Message data
-    for (const byte of bytes) {
-
-      await sendByte(byte);
-
+    if (!capabilities.torch) {
+      throw new Error("Torch control is not supported by this browser.");
     }
 
-    // Turn flashlight OFF
-    await setFlash(false);
+    await setTorch(false);
 
-    status.innerText =
-      "Transmission completed!";
+    connected = true;
+
+    connectButton.disabled = true;
+
+    statusText.textContent = "Flashlight connected! Select a message.";
+
+    document.querySelectorAll(".message").forEach(button => {
+      button.disabled = false;
+    });
 
   } catch (error) {
 
-    await setFlash(false).catch(() => {});
+    statusText.textContent = "Connection error: " + error.message;
 
-    status.innerText =
-      "Transmission failed: " + error.message;
+    if (stream) {
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+      track = null;
+    }
+
+  }
+
+});
+
+// Send one message using its pulse count
+async function transmit(number) {
+
+  if (!connected || busy) return;
+
+  busy = true;
+
+  document.querySelectorAll(".message").forEach(button => {
+    button.disabled = true;
+  });
+
+  statusText.textContent =
+    "Transmitting message: " + messages[number - 1];
+
+  try {
+
+    // Send the selected number of light pulses
+    for (let i = 0; i < number; i++) {
+
+      // Light ON
+      await setTorch(true);
+
+      await sleep(BIT_TIME);
+
+      // Light OFF
+      await setTorch(false);
+
+      await sleep(BIT_TIME);
+
+    }
+
+    statusText.textContent =
+      "Transmission completed: " + messages[number - 1];
+
+  } catch (error) {
+
+    try {
+      await setTorch(false);
+    } catch (e) {}
+
+    statusText.textContent =
+      "Transmission error: " + error.message;
 
   }
 
   busy = false;
 
+  document.querySelectorAll(".message").forEach(button => {
+    button.disabled = false;
+  });
+
 }
 
-// Character counter
-document.getElementById("message")
-.addEventListener("input", function() {
+// Turn flashlight off when leaving the page
+window.addEventListener("pagehide", () => {
 
-  const count =
-    new TextEncoder().encode(this.value).length;
-
-  document.getElementById("count").innerText =
-    count + " / 15 bytes";
+  if (track) {
+    stream.getTracks().forEach(t => t.stop());
+  }
 
 });
 
