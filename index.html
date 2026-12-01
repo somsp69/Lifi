@@ -4,12 +4,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Li-Fi 10 Message Transmitter</title>
+<title>Li-Fi Text Transmitter</title>
 
 <style>
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
   margin: 0;
@@ -21,55 +19,48 @@ body {
 }
 
 .container {
-  max-width: 430px;
+  max-width: 420px;
   margin: auto;
+  padding: 24px;
   background: #1e293b;
-  padding: 22px;
   border-radius: 18px;
 }
 
-h1 {
-  color: #38bdf8;
-}
+h1 { color: #38bdf8; }
 
-.subtitle {
-  color: #cbd5e1;
+input {
+  width: 100%;
+  padding: 16px;
+  margin: 15px 0;
+  border: none;
+  border-radius: 9px;
+  font-size: 18px;
 }
 
 button {
   width: 100%;
   padding: 15px;
-  margin: 6px 0;
+  margin: 8px 0;
   border: none;
-  border-radius: 10px;
+  border-radius: 9px;
   font-size: 16px;
   font-weight: bold;
-  background: #334155;
   color: white;
 }
 
-button:disabled {
-  opacity: 0.45;
-}
+#connect { background: #2563eb; }
+#send { background: #16a34a; }
 
-.connect {
-  background: #2563eb;
-}
-
-.message {
-  background: #087f5b;
-}
+button:disabled { opacity: 0.5; }
 
 #status {
-  margin-top: 18px;
   color: #38bdf8;
-  min-height: 24px;
+  min-height: 25px;
 }
 
-.note {
-  font-size: 12px;
+.small {
   color: #94a3b8;
-  line-height: 1.5;
+  font-size: 13px;
 }
 </style>
 </head>
@@ -78,105 +69,65 @@ button:disabled {
 
 <div class="container">
 
-<h1>LI-FI TRANSMITTER</h1>
+<h1>LI-FI MESSENGER</h1>
 
-<p class="subtitle">
-Send messages using your phone flashlight
-</p>
+<p>Send text using light communication</p>
 
 <h2>📱 → 💡 → 📡</h2>
 
-<button class="connect" id="connect">
-CONNECT PHONE FLASHLIGHT
-</button>
-
-<p id="status">Please connect your flashlight</p>
+<button id="connect">CONNECT FLASHLIGHT</button>
 
 <hr>
 
-<h3>SELECT A MESSAGE</h3>
+<input
+  id="message"
+  type="text"
+  maxlength="13"
+  placeholder="Enter message (13 characters)"
+>
 
-<div id="buttons"></div>
+<p id="counter">0 / 13 characters</p>
 
-<p class="note">
-Maximum 10 predefined messages.<br>
-Keep the phone flashlight facing the LDR sensor.
+<button id="send" disabled>SEND MESSAGE</button>
+
+<p id="status">Connect your flashlight first.</p>
+
+<p class="small">
+Keep your phone flashlight facing the LDR sensor.
+Use English letters, numbers and spaces.
 </p>
 
 </div>
 
 <script>
 
-const BIT_TIME = 300;
-
-const messages = [
-  "hi",
-  "hello",
-  "good morning",
-  "good afternoon",
-  "what is your name",
-  "how old are you",
-  "how was our project",
-  "please rate us",
-  "our project lifi",
-  "good afternoon"
-];
+const BIT_TIME = 150;
 
 let stream = null;
 let track = null;
 let connected = false;
 let busy = false;
 
+const messageInput = document.getElementById("message");
+const sendButton = document.getElementById("send");
 const statusText = document.getElementById("status");
-const connectButton = document.getElementById("connect");
-const buttonsContainer = document.getElementById("buttons");
 
-// Create 10 buttons automatically
-messages.forEach((message, index) => {
-
-  const button = document.createElement("button");
-
-  button.className = "message";
-
-  button.textContent =
-    (index + 1) + ". " + message;
-
-  button.disabled = true;
-
-  button.addEventListener("click", () => {
-    transmit(index + 1);
-  });
-
-  buttonsContainer.appendChild(button);
-
-});
-
-// Wait function
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-// Control phone flashlight
-async function setTorch(enabled) {
-
-  await track.applyConstraints({
-    advanced: [{ torch: enabled }]
-  });
-
-}
-
-// Connect flashlight
-connectButton.addEventListener("click", async () => {
+// Enable flashlight
+document.getElementById("connect").onclick = async function() {
 
   try {
 
     statusText.textContent = "Requesting camera permission...";
 
     stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
       video: {
         facingMode: { ideal: "environment" }
-      }
+      },
+      audio: false
     });
 
     track = stream.getVideoTracks()[0];
@@ -184,92 +135,153 @@ connectButton.addEventListener("click", async () => {
     const capabilities = track.getCapabilities();
 
     if (!capabilities.torch) {
-      throw new Error("Torch control is not supported by this browser.");
+      throw new Error("Torch control not supported by this phone/browser.");
     }
 
     await setTorch(false);
 
     connected = true;
+    sendButton.disabled = false;
 
-    connectButton.disabled = true;
+    this.disabled = true;
 
-    statusText.textContent = "Flashlight connected! Select a message.";
+    statusText.textContent = "Connected! Ready to transmit.";
 
-    document.querySelectorAll(".message").forEach(button => {
-      button.disabled = false;
-    });
+  } catch(error) {
 
-  } catch (error) {
-
-    statusText.textContent = "Connection error: " + error.message;
+    statusText.textContent = "Error: " + error.message;
 
     if (stream) {
       stream.getTracks().forEach(t => t.stop());
       stream = null;
       track = null;
     }
-
   }
+};
 
-});
+// Flashlight control
+async function setTorch(state) {
 
-// Send one message using its pulse count
-async function transmit(number) {
-
-  if (!connected || busy) return;
-
-  busy = true;
-
-  document.querySelectorAll(".message").forEach(button => {
-    button.disabled = true;
-  });
-
-  statusText.textContent =
-    "Transmitting message: " + messages[number - 1];
-
-  try {
-
-    // Send the selected number of light pulses
-    for (let i = 0; i < number; i++) {
-
-      // Light ON
-      await setTorch(true);
-
-      await sleep(BIT_TIME);
-
-      // Light OFF
-      await setTorch(false);
-
-      await sleep(BIT_TIME);
-
-    }
-
-    statusText.textContent =
-      "Transmission completed: " + messages[number - 1];
-
-  } catch (error) {
-
-    try {
-      await setTorch(false);
-    } catch (e) {}
-
-    statusText.textContent =
-      "Transmission error: " + error.message;
-
-  }
-
-  busy = false;
-
-  document.querySelectorAll(".message").forEach(button => {
-    button.disabled = false;
+  await track.applyConstraints({
+    advanced: [{ torch: state }]
   });
 
 }
 
-// Turn flashlight off when leaving the page
+// Send one bit using flashlight
+async function sendBit(bit) {
+
+  await setTorch(bit === 1);
+
+  await sleep(BIT_TIME);
+
+}
+
+// UART-style byte: start + 8 data bits + stop
+async function sendByte(value) {
+
+  // Start bit = light ON
+  await sendBit(0);
+
+  // Data bits, least significant bit first
+  for (let i = 0; i < 8; i++) {
+
+    const bit = (value >> i) & 1;
+
+    await sendBit(bit);
+
+  }
+
+  // Stop bit = light OFF
+  await sendBit(1);
+
+}
+
+// Send complete message
+async function sendMessage() {
+
+  if (!connected || busy) return;
+
+  const message = messageInput.value;
+
+  if (message.length < 1 || message.length > 13) {
+    alert("Enter between 1 and 13 characters.");
+    return;
+  }
+
+  // This version supports printable ASCII only
+  if (!/^[\x20-\x7E]+$/.test(message)) {
+    alert("Use English letters, numbers and basic punctuation only.");
+    return;
+  }
+
+  busy = true;
+  sendButton.disabled = true;
+
+  try {
+
+    const data = Array.from(
+      message,
+      character => character.charCodeAt(0)
+    );
+
+    const length = data.length;
+
+    // Checksum
+    let checksum = length;
+
+    for (const value of data) {
+      checksum ^= value;
+    }
+
+    statusText.textContent = "Transmitting: " + message;
+
+    // Frame format:
+    // A5 = start marker
+    // length = number of characters
+    // data = ASCII characters
+    // checksum = XOR checksum
+
+    await sendByte(0xA5);
+
+    await sendByte(length);
+
+    for (const value of data) {
+      await sendByte(value);
+    }
+
+    await sendByte(checksum);
+
+    await setTorch(false);
+
+    statusText.textContent = "Message transmission completed!";
+
+  } catch(error) {
+
+    try {
+      await setTorch(false);
+    } catch(e) {}
+
+    statusText.textContent = "Transmission failed: " + error.message;
+
+  }
+
+  busy = false;
+  sendButton.disabled = false;
+}
+
+// Character counter
+messageInput.addEventListener("input", function() {
+
+  document.getElementById("counter").textContent =
+    this.value.length + " / 13 characters";
+
+});
+
+// Clean up flashlight on page exit
 window.addEventListener("pagehide", () => {
 
-  if (track) {
+  if (stream) {
     stream.getTracks().forEach(t => t.stop());
   }
 
