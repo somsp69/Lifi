@@ -3,59 +3,70 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Li-Fi Text Transmitter</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Li-Fi Messenger</title>
 
 <style>
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
-  margin: 0;
-  padding: 20px;
   background: #101827;
   color: white;
   font-family: Arial, sans-serif;
   text-align: center;
+  padding: 20px;
 }
 
 .container {
   max-width: 420px;
   margin: auto;
-  padding: 24px;
   background: #1e293b;
+  padding: 24px;
   border-radius: 18px;
 }
 
-h1 { color: #38bdf8; }
+h1 {
+  color: #38bdf8;
+}
 
 input {
   width: 100%;
-  padding: 16px;
-  margin: 15px 0;
+  padding: 15px;
   border: none;
   border-radius: 9px;
+  margin: 15px 0;
   font-size: 18px;
 }
 
 button {
   width: 100%;
   padding: 15px;
-  margin: 8px 0;
   border: none;
   border-radius: 9px;
+  margin: 8px 0;
   font-size: 16px;
   font-weight: bold;
   color: white;
 }
 
-#connect { background: #2563eb; }
-#send { background: #16a34a; }
+#connect {
+  background: #2563eb;
+}
 
-button:disabled { opacity: 0.5; }
+#send {
+  background: #16a34a;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
 
 #status {
   color: #38bdf8;
-  min-height: 25px;
+  min-height: 40px;
+  overflow-wrap: anywhere;
 }
 
 .small {
@@ -71,29 +82,31 @@ button:disabled { opacity: 0.5; }
 
 <h1>LI-FI MESSENGER</h1>
 
-<p>Send text using light communication</p>
+<p>Wireless communication using light</p>
 
-<h2>📱 → 💡 → 📡</h2>
+<h2>PHONE → LIGHT → ARDUINO</h2>
 
-<button id="connect">CONNECT FLASHLIGHT</button>
-
-<hr>
+<button id="connect">
+CONNECT FLASHLIGHT
+</button>
 
 <input
-  id="message"
   type="text"
+  id="message"
   maxlength="13"
-  placeholder="Enter message (13 characters)"
+  placeholder="Enter message (max 13)"
 >
 
 <p id="counter">0 / 13 characters</p>
 
-<button id="send" disabled>SEND MESSAGE</button>
+<button id="send" disabled>
+SEND MESSAGE
+</button>
 
-<p id="status">Connect your flashlight first.</p>
+<p id="status">Flashlight not connected</p>
 
 <p class="small">
-Keep your phone flashlight facing the LDR sensor.
+Keep your phone flashlight facing the LDR.
 Use English letters, numbers and spaces.
 </p>
 
@@ -101,117 +114,172 @@ Use English letters, numbers and spaces.
 
 <script>
 
-const BIT_TIME = 150;
+// ==================================
+// TRANSMISSION SETTINGS
+// ==================================
+
+const BIT_TIME = 300;
 
 let stream = null;
 let track = null;
 let connected = false;
 let busy = false;
+let torchState = false;
 
-const messageInput = document.getElementById("message");
-const sendButton = document.getElementById("send");
-const statusText = document.getElementById("status");
+// ==================================
+// HTML ELEMENTS
+// ==================================
+
+const connectButton =
+document.getElementById("connect");
+
+const sendButton =
+document.getElementById("send");
+
+const messageInput =
+document.getElementById("message");
+
+const statusText =
+document.getElementById("status");
+
+// ==================================
+// DELAY FUNCTION
+// ==================================
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-// Enable flashlight
-document.getElementById("connect").onclick = async function() {
+// ==================================
+// FLASHLIGHT CONTROL
+// ==================================
+
+async function setTorch(state) {
+
+  if (!track) {
+    throw new Error("Flashlight is not connected");
+  }
+
+  if (torchState === state) {
+    return;
+  }
+
+  await track.applyConstraints({
+    advanced: [{ torch: state }]
+  });
+
+  torchState = state;
+}
+
+// ==================================
+// CONNECT PHONE FLASHLIGHT
+// ==================================
+
+connectButton.addEventListener("click", async () => {
 
   try {
 
-    statusText.textContent = "Requesting camera permission...";
+    statusText.textContent =
+    "Requesting camera permission...";
 
     stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
       video: {
         facingMode: { ideal: "environment" }
-      },
-      audio: false
+      }
     });
 
     track = stream.getVideoTracks()[0];
 
+    if (!track.applyConstraints ||
+        !track.getCapabilities) {
+      throw new Error("Torch control is unsupported");
+    }
+
     const capabilities = track.getCapabilities();
 
     if (!capabilities.torch) {
-      throw new Error("Torch control not supported by this phone/browser.");
+      throw new Error(
+        "This phone/browser does not support flashlight control"
+      );
     }
 
+    torchState = true;
     await setTorch(false);
 
     connected = true;
+
+    connectButton.disabled = true;
     sendButton.disabled = false;
 
-    this.disabled = true;
+    statusText.textContent =
+    "Flashlight connected. Ready to send!";
 
-    statusText.textContent = "Connected! Ready to transmit.";
+  } catch (error) {
 
-  } catch(error) {
-
-    statusText.textContent = "Error: " + error.message;
+    statusText.textContent =
+    "Connection error: " + error.message;
 
     if (stream) {
       stream.getTracks().forEach(t => t.stop());
       stream = null;
       track = null;
     }
+
+    connected = false;
   }
-};
 
-// Flashlight control
-async function setTorch(state) {
+});
 
-  await track.applyConstraints({
-    advanced: [{ torch: state }]
-  });
+// ==================================
+// SEND ONE BIT
+// ==================================
 
-}
-
-// Send one bit using flashlight
 async function sendBit(bit) {
 
   await setTorch(bit === 1);
 
   await sleep(BIT_TIME);
-
 }
 
-// UART-style byte: start + 8 data bits + stop
+// ==================================
+// SEND ONE BYTE
+// ==================================
+
 async function sendByte(value) {
 
-  // Start bit = light ON
+  // Start bit: light ON
   await sendBit(0);
 
-  // Data bits, least significant bit first
+  // Eight data bits, least significant bit first
   for (let i = 0; i < 8; i++) {
 
     const bit = (value >> i) & 1;
 
     await sendBit(bit);
-
   }
 
-  // Stop bit = light OFF
+  // Stop bit: light OFF
   await sendBit(1);
-
 }
 
-// Send complete message
-async function sendMessage() {
+// ==================================
+// TRANSMIT MESSAGE
+// ==================================
+
+async function transmit() {
 
   if (!connected || busy) return;
 
   const message = messageInput.value;
 
-  if (message.length < 1 || message.length > 13) {
-    alert("Enter between 1 and 13 characters.");
+  if (message.length < 1) {
+    alert("Please enter a message");
     return;
   }
 
-  // This version supports printable ASCII only
-  if (!/^[\x20-\x7E]+$/.test(message)) {
-    alert("Use English letters, numbers and basic punctuation only.");
+  if (!/^[\x20-\x7E]{1,13}$/.test(message)) {
+    alert("Use 1 to 13 English ASCII characters");
     return;
   }
 
@@ -220,27 +288,36 @@ async function sendMessage() {
 
   try {
 
-    const data = Array.from(
-      message,
-      character => character.charCodeAt(0)
-    );
+    statusText.textContent =
+    "Preparing transmission...";
+
+    const data = [];
+
+    for (let i = 0; i < message.length; i++) {
+      data.push(message.charCodeAt(i));
+    }
 
     const length = data.length;
 
-    // Checksum
+    // XOR checksum
     let checksum = length;
 
     for (const value of data) {
       checksum ^= value;
     }
 
-    statusText.textContent = "Transmitting: " + message;
+    // Ensure a clear starting state
+    await setTorch(false);
+    await sleep(900);
 
-    // Frame format:
+    statusText.textContent =
+    "Sending: " + message;
+
+    // Frame:
     // A5 = start marker
-    // length = number of characters
-    // data = ASCII characters
-    // checksum = XOR checksum
+    // length = message length
+    // data = ASCII
+    // checksum = XOR
 
     await sendByte(0xA5);
 
@@ -254,15 +331,17 @@ async function sendMessage() {
 
     await setTorch(false);
 
-    statusText.textContent = "Message transmission completed!";
+    statusText.textContent =
+    "Transmission completed!";
 
-  } catch(error) {
+  } catch (error) {
 
     try {
       await setTorch(false);
-    } catch(e) {}
+    } catch (e) {}
 
-    statusText.textContent = "Transmission failed: " + error.message;
+    statusText.textContent =
+    "Transmission error: " + error.message;
 
   }
 
@@ -270,15 +349,27 @@ async function sendMessage() {
   sendButton.disabled = false;
 }
 
-// Character counter
-messageInput.addEventListener("input", function() {
+// ==================================
+// SEND BUTTON
+// ==================================
+
+sendButton.addEventListener("click", transmit);
+
+// ==================================
+// CHARACTER COUNTER
+// ==================================
+
+messageInput.addEventListener("input", () => {
 
   document.getElementById("counter").textContent =
-    this.value.length + " / 13 characters";
+  messageInput.value.length + " / 13 characters";
 
 });
 
-// Clean up flashlight on page exit
+// ==================================
+// CLEANUP
+// ==================================
+
 window.addEventListener("pagehide", () => {
 
   if (stream) {
