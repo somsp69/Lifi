@@ -169,12 +169,21 @@
   'use strict';
 
   // ===== Protocol settings: keep identical to lifi_receiver.ino =====
-  const BIT_MS     = 300;   // milliseconds per bit
+  const BIT_MS     = 250;   // text mode: milliseconds per bit
   const LEAD_BITS  = 5;     // torch ON before the first start bit
   const MAX_LEN    = 14;
   const SYNC_BYTE  = 0xA5;
   const CHK_SEED   = 0x5A;
   const PRESETS = ['HELLO','GOOD MORNING','GOOD AFTERNOON','GOOD EVENING','HOW ARE YOU','WHO ARE YOU','PLEASE RATE US','LIGHT FIDELITY','THANK YOU','GOODBYE'];
+
+  // Fast blink codes for the presets: number of quick blinks (keep identical to the .ino)
+  const FAST_CODES = {
+    'HELLO': 2, 'GOOD MORNING': 3, 'GOOD AFTERNOON': 4, 'GOOD EVENING': 5, 'HOW ARE YOU': 6,
+    'WHO ARE YOU': 7, 'LIGHT FIDELITY': 8, 'THANK YOU': 9, 'PLEASE RATE US': 10, 'GOODBYE': 11
+  };
+  const PULSE_ON_MS  = 80;   // each blink: light ON this long
+  const PULSE_OFF_MS = 80;   // then OFF this long
+  const END_GAP_MS   = 350;  // darkness after the last blink (receiver waits this long)
 
   // ===== Elements =====
   const $ = id => document.getElementById(id);
@@ -377,6 +386,8 @@
     const text = sanitize(input.value);
     if (!text) { setState('error', 'Type or pick a message first.'); return; }
 
+    if (FAST_CODES[text]) { await sendBlinks(text, FAST_CODES[text]); return; }
+
     const bits = buildBits(buildFrame(text));
     const total = bits.length;
     const totalSec = Math.round(total * BIT_MS / 1000);
@@ -403,6 +414,34 @@
     if (torchError) { await abortWithError(torchError); return; }
     bitInfo.textContent = 'Done in ~' + totalSec + ' s';
     timeInfo.textContent = '';
+    setState('completed');
+  }
+
+  // Preset messages: blink N times quickly, then stay dark
+  async function sendBlinks(text, code) {
+    cancelled = false;
+    torchError = null;
+    setState('sending', 'Sending “' + text + '” as ' + code + ' quick blinks.');
+    const period = PULSE_ON_MS + PULSE_OFF_MS;
+    const t0 = performance.now() + 60;
+    for (let k = 0; k < code; k++) {
+      await sleepUntil(t0 + k * period);
+      if (cancelled) return;
+      if (torchError) { await abortWithError(torchError); return; }
+      queueTorch(true); showBeam(true);
+      await sleepUntil(t0 + k * period + PULSE_ON_MS);
+      if (cancelled) return;
+      queueTorch(false); showBeam(false);
+      barFill.style.width = ((k + 1) / code * 100).toFixed(1) + '%';
+      bitInfo.textContent = 'Blink ' + (k + 1) + ' of ' + code;
+      timeInfo.textContent = '';
+    }
+    await sleepUntil(t0 + code * period + END_GAP_MS);   // dark gap tells the receiver the code is finished
+    if (cancelled) return;
+    await queueTorch(false);
+    showBeam(false);
+    if (torchError) { await abortWithError(torchError); return; }
+    bitInfo.textContent = code + ' blinks sent';
     setState('completed');
   }
 
