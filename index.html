@@ -1,6 +1,6 @@
 
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,60 +10,58 @@
 body {
   background: #101827;
   color: white;
-  font-family: Arial, sans-serif;
+  font-family: Arial;
   text-align: center;
-  padding: 20px;
+  padding: 15px;
 }
 
 .container {
-  max-width: 420px;
+  max-width: 430px;
   margin: auto;
   background: #1e293b;
-  padding: 25px;
-  border-radius: 18px;
+  padding: 22px;
+  border-radius: 16px;
 }
 
-h1 {
-  color: #38bdf8;
-}
+h2 { color: #38bdf8; }
 
-input {
-  width: 90%;
-  padding: 15px;
-  margin: 15px 0;
+input, select {
+  width: 95%;
+  padding: 13px;
+  margin: 10px 0;
   border: none;
   border-radius: 8px;
-  font-size: 18px;
+  font-size: 17px;
+  box-sizing: border-box;
 }
 
 button {
   width: 100%;
-  padding: 15px;
-  margin: 8px 0;
+  padding: 14px;
+  margin: 6px 0;
   border: none;
-  border-radius: 9px;
-  font-size: 17px;
-  font-weight: bold;
+  border-radius: 8px;
   color: white;
-  cursor: pointer;
+  font-size: 16px;
+  font-weight: bold;
 }
 
-#connect {
-  background: #2563eb;
-}
+#connect { background: #2563eb; }
+#send { background: #16a34a; }
+#off { background: #dc2626; }
+#cancel { background: #b45309; }
+#disconnect { background: #475569; }
 
-#send {
-  background: #16a34a;
-}
-
-button:disabled {
-  opacity: 0.5;
-}
+button:disabled { opacity: 0.45; }
 
 #status {
   color: #38bdf8;
-  min-height: 40px;
-  overflow-wrap: anywhere;
+  min-height: 35px;
+}
+
+.small {
+  color: #cbd5e1;
+  font-size: 13px;
 }
 </style>
 </head>
@@ -72,54 +70,85 @@ button:disabled {
 
 <div class="container">
 
-<h1>LI-FI MESSENGER</h1>
+<h2>LI-FI MESSENGER</h2>
 
-<p>Send messages using your phone flashlight</p>
+<p class="small">Wireless light communication</p>
 
 <button id="connect">CONNECT FLASHLIGHT</button>
 
+<h3>Predefined Messages</h3>
+
+<select id="preset">
+<option value="">Select a message</option>
+<option>HI</option>
+<option>HELLO</option>
+<option>GOOD AM</option>
+<option>GOOD PM</option>
+<option>YOUR NAME</option>
+<option>HOW OLD</option>
+<option>RATE US</option>
+<option>OUR LIFI</option>
+<option>THANKS</option>
+<option>BYE</option>
+</select>
+
+<h3>Custom Message</h3>
+
 <input
-  id="message"
-  type="text"
-  maxlength="13"
-  placeholder="Enter message (max 13)"
+id="message"
+type="text"
+maxlength="10"
+placeholder="Enter up to 10 characters"
 >
 
-<p id="counter">0 / 13 characters</p>
+<p id="counter">0 / 10 characters</p>
 
 <button id="send" disabled>SEND MESSAGE</button>
 
-<p id="status">Connect your flashlight first</p>
+<button id="cancel" disabled>CANCEL TRANSMISSION</button>
+
+<button id="off" disabled>TURN OFF FLASHLIGHT</button>
+
+<button id="disconnect" disabled>DISCONNECT</button>
+
+<p id="status">Connect flashlight first</p>
 
 </div>
 
 <script>
 
-const BIT_TIME = 400;
-const SYNC_BYTE = 0xA5;
+const BIT_TIME = 350;
+const SYNC = 0xA5;
 
 let stream = null;
 let track = null;
 let connected = false;
 let busy = false;
+let cancelled = false;
 let torchState = false;
 
 const connectButton = document.getElementById("connect");
 const sendButton = document.getElementById("send");
+const offButton = document.getElementById("off");
+const cancelButton = document.getElementById("cancel");
+const disconnectButton = document.getElementById("disconnect");
 const messageInput = document.getElementById("message");
+const preset = document.getElementById("preset");
 const statusText = document.getElementById("status");
 
-// Delay function
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-// Flashlight control
+function checkCancelled() {
+  if (cancelled) {
+    throw new Error("Transmission cancelled");
+  }
+}
+
 async function setTorch(state) {
 
-  if (!track) {
-    throw new Error("Flashlight not connected");
-  }
+  if (!track) throw new Error("Flashlight unavailable");
 
   if (torchState === state) return;
 
@@ -130,12 +159,12 @@ async function setTorch(state) {
   torchState = state;
 }
 
-// Connect flashlight
-connectButton.addEventListener("click", async () => {
+// Connect phone flashlight
+connectButton.onclick = async function() {
 
   try {
 
-    statusText.textContent = "Connecting flashlight...";
+    statusText.textContent = "Connecting...";
 
     stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
@@ -146,13 +175,10 @@ connectButton.addEventListener("click", async () => {
 
     track = stream.getVideoTracks()[0];
 
-    const capabilities = track.getCapabilities();
-
-    if (!capabilities.torch) {
+    if (!track.getCapabilities().torch) {
       throw new Error("Flashlight not supported");
     }
 
-    // Start with flashlight OFF
     torchState = true;
     await setTorch(false);
 
@@ -160,12 +186,14 @@ connectButton.addEventListener("click", async () => {
 
     connectButton.disabled = true;
     sendButton.disabled = false;
+    offButton.disabled = false;
+    disconnectButton.disabled = false;
 
-    statusText.textContent = "Flashlight connected!";
+    statusText.textContent = "Flashlight connected";
 
-  } catch (error) {
+  } catch(error) {
 
-    statusText.textContent = "Error: " + error.message;
+    statusText.textContent = error.message;
 
     if (stream) {
       stream.getTracks().forEach(t => t.stop());
@@ -173,35 +201,50 @@ connectButton.addEventListener("click", async () => {
 
     stream = null;
     track = null;
-    connected = false;
   }
-});
+};
+
+// Select predefined message
+preset.onchange = function() {
+  messageInput.value = preset.value;
+  updateCounter();
+};
+
+// Counter
+function updateCounter() {
+  document.getElementById("counter").textContent =
+    messageInput.value.length + " / 10 characters";
+}
+
+messageInput.oninput = function() {
+  preset.value = "";
+  updateCounter();
+};
 
 // Send one bit
-// 1 = flashlight ON
-// 0 = flashlight OFF
 async function sendBit(bit) {
+
+  checkCancelled();
 
   await setTorch(bit === 1);
 
   await sleep(BIT_TIME);
+
+  checkCancelled();
 }
 
 // Send one byte
 async function sendByte(value) {
 
-  // Start bit: OFF
+  // Start bit OFF
   await sendBit(0);
 
-  // Eight data bits, LSB first
+  // 8 data bits
   for (let i = 0; i < 8; i++) {
-
-    const bit = (value >> i) & 1;
-
-    await sendBit(bit);
+    await sendBit((value >> i) & 1);
   }
 
-  // Stop bit: ON
+  // Stop bit ON
   await sendBit(1);
 }
 
@@ -212,18 +255,21 @@ async function transmit() {
 
   const message = messageInput.value;
 
-  if (message.length < 1 || message.length > 13) {
-    alert("Enter 1 to 13 characters");
+  if (message.length < 1 || message.length > 10) {
+    statusText.textContent = "Enter 1 to 10 characters";
     return;
   }
 
   if (!/^[\x20-\x7E]+$/.test(message)) {
-    alert("Use English letters, numbers and basic punctuation");
+    statusText.textContent = "Use English letters and numbers";
     return;
   }
 
   busy = true;
+  cancelled = false;
+
   sendButton.disabled = true;
+  cancelButton.disabled = false;
   connectButton.disabled = true;
 
   try {
@@ -234,85 +280,107 @@ async function transmit() {
       data.push(message.charCodeAt(i));
     }
 
-    const length = data.length;
-
-    // Calculate XOR checksum
-    let checksum = length;
-
-    for (const value of data) {
-      checksum ^= value;
-    }
-
-    statusText.textContent = "Preparing transmission...";
-
-    // Preamble: flashlight ON
+    // Preamble
     await setTorch(true);
-    await sleep(1500);
+    await sleep(1200);
+    checkCancelled();
 
     statusText.textContent = "Sending: " + message;
 
-    // Send synchronization byte
-    await sendByte(SYNC_BYTE);
+    // Synchronization byte
+    await sendByte(SYNC);
 
-    // Send message length
-    await sendByte(length);
+    // Message length
+    await sendByte(data.length);
 
-    // Send message characters
+    // Message characters
     for (const value of data) {
       await sendByte(value);
     }
 
-    // Send checksum
-    await sendByte(checksum);
-
-    // IMPORTANT: TURN FLASHLIGHT OFF
+    // Automatic flashlight OFF
     await setTorch(false);
 
-    statusText.textContent =
-      "Message sent successfully! Flash OFF.";
+    statusText.textContent = "Message sent! Flash OFF.";
 
-  } catch (error) {
+  } catch(error) {
 
-    // Turn flashlight OFF even if transmission fails
     try {
       await setTorch(false);
-    } catch (e) {}
+    } catch(e) {}
 
-    statusText.textContent =
-      "Transmission error: " + error.message;
+    statusText.textContent = error.message;
 
   } finally {
 
     busy = false;
+
     sendButton.disabled = !connected;
+    cancelButton.disabled = true;
     connectButton.disabled = connected;
 
   }
 }
 
-// Character counter
-messageInput.addEventListener("input", () => {
-
-  document.getElementById("counter").textContent =
-    messageInput.value.length + " / 13 characters";
-
-});
-
 // Send button
-sendButton.addEventListener("click", transmit);
+sendButton.onclick = transmit;
 
-// Turn flashlight OFF when page is closed
-window.addEventListener("pagehide", () => {
+// Cancel current transmission
+cancelButton.onclick = async function() {
 
-  if (track) {
-    track.applyConstraints({
-      advanced: [{ torch: false }]
-    }).catch(() => {});
+  cancelled = true;
 
+  try {
+    await setTorch(false);
+  } catch(e) {}
+
+  statusText.textContent = "Transmission cancelled. Flash OFF.";
+};
+
+// Manual flashlight OFF
+offButton.onclick = async function() {
+
+  cancelled = true;
+
+  try {
+
+    await setTorch(false);
+
+    statusText.textContent = "Flashlight OFF";
+
+  } catch(error) {
+
+    statusText.textContent = error.message;
+
+  }
+};
+
+// Disconnect camera
+disconnectButton.onclick = async function() {
+
+  cancelled = true;
+
+  try {
+    await setTorch(false);
+  } catch(e) {}
+
+  if (stream) {
     stream.getTracks().forEach(t => t.stop());
   }
 
-});
+  stream = null;
+  track = null;
+  connected = false;
+  torchState = false;
+
+  connectButton.disabled = false;
+  sendButton.disabled = true;
+  offButton.disabled = true;
+  cancelButton.disabled = true;
+  disconnectButton.disabled = true;
+
+  statusText.textContent = "Disconnected";
+};
 
 </script>
 
