@@ -81,13 +81,14 @@
     background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
     border-radius: 10px; padding: 11px 8px; font: inherit; font-weight: 600; font-size: .95rem; cursor: pointer;
   }
+  .chip.wide { grid-column: 1 / -1; }
   .chip[aria-pressed="true"] { border-color: var(--beam); background: #2a3a4d; box-shadow: inset 0 0 0 1px var(--beam); }
 
   label { display: block; font-size: .9rem; color: var(--muted); margin: 16px 0 6px; }
   .field { position: relative; }
   input[type="text"] {
     width: 100%; background: #0f2036; color: var(--text); border: 1px solid var(--line);
-    border-radius: 10px; padding: 13px 54px 13px 14px; font: inherit; font-size: 1.1rem; font-weight: 600; letter-spacing: .08em;
+    border-radius: 10px; padding: 13px 72px 13px 14px; font: inherit; font-size: 1.1rem; font-weight: 600; letter-spacing: .08em;
     text-transform: uppercase;
   }
   input[type="text"]:focus { outline: 2px solid var(--beam); outline-offset: 1px; }
@@ -174,12 +175,13 @@
   const MAX_LEN    = 14;
   const SYNC_BYTE  = 0xA5;
   const CHK_SEED   = 0x5A;
-  const PRESETS = ['HELLO','GOOD MORNING','GOOD AFTERNOON','GOOD EVENING','HOW ARE YOU','WHO ARE YOU','PLEASE RATE US','LIGHT FIDELITY','THANK YOU','GOODBYE'];
+  const PRESETS = ['HELLO','GOOD MORNING','GOOD AFTERNOON','GOOD EVENING','HOW ARE YOU','YOUR NAME','LIGHT FIDELITY','THANK YOU','PLEASE RATE US','WELCOME','MY NAME IS SHREYAS PATRO','MY NAME IS P. ARNAV SUBUDHI'];
 
   // Fast blink codes for the presets: number of quick blinks (keep identical to the .ino)
   const FAST_CODES = {
     'HELLO': 2, 'GOOD MORNING': 3, 'GOOD AFTERNOON': 4, 'GOOD EVENING': 5, 'HOW ARE YOU': 6,
-    'WHO ARE YOU': 7, 'LIGHT FIDELITY': 8, 'THANK YOU': 9, 'PLEASE RATE US': 10, 'GOODBYE': 11
+    'YOUR NAME': 7, 'LIGHT FIDELITY': 8, 'THANK YOU': 9, 'PLEASE RATE US': 10, 'WELCOME': 11,
+    'MY NAME IS SHREYAS PATRO': 12, 'MY NAME IS P. ARNAV SUBUDHI': 13
   };
   const PULSE_ON_MS  = 150;  // each blink: light ON this long
   const PULSE_OFF_MS = 150;  // then OFF this long
@@ -238,13 +240,15 @@
   // ===== Message helpers =====
   function sanitize(s) {
     // Printable ASCII only, upper case, max 10 characters
-    return s.toUpperCase().replace(/[^\x20-\x7E]/g, '').slice(0, MAX_LEN);
+    const up = s.toUpperCase().replace(/[^\x20-\x7E]/g, '');
+    if (FAST_CODES[up]) return up;          // presets may be longer than the custom limit
+    return up.slice(0, MAX_LEN);
   }
 
   function updateCount() {
     const clean = sanitize(input.value);
     if (clean !== input.value) input.value = clean;
-    count.textContent = clean.length + '/' + MAX_LEN;
+    count.textContent = FAST_CODES[clean] ? 'Preset' : clean.length + '/' + MAX_LEN;
     chips.querySelectorAll('.chip').forEach(ch => ch.setAttribute('aria-pressed', String(ch.dataset.msg === clean)));
     refresh();
   }
@@ -252,7 +256,7 @@
   chips.innerHTML = '';   // make sure the list is built only once
   [...new Set(PRESETS)].forEach(p => {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'chip'; b.textContent = p; b.dataset.msg = p;
+    b.type = 'button'; b.className = 'chip' + (p.length > 14 ? ' wide' : ''); b.textContent = p; b.dataset.msg = p;
     b.setAttribute('aria-pressed', 'false');
     b.addEventListener('click', () => { input.value = p; updateCount(); });
     chips.appendChild(b);
