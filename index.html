@@ -170,18 +170,18 @@
   'use strict';
 
   // ===== Protocol settings: keep identical to lifi_receiver.ino =====
-  const BIT_MS     = 250;   // text mode: milliseconds per bit
+  const BIT_MS     = 220;   // text mode: milliseconds per bit
   const LEAD_BITS  = 5;     // torch ON before the first start bit
   const MAX_LEN    = 14;
   const SYNC_BYTE  = 0xA5;
   const CHK_SEED   = 0x5A;
-  const PRESETS = ['HELLO','GOOD MORNING','GOOD AFTERNOON','GOOD EVENING','HOW ARE YOU','YOUR NAME','LIGHT FIDELITY','THANK YOU','PLEASE RATE US','WELCOME','MY NAME IS SHREYAS PATRO','MY NAME IS P. ARNAV SUBUDHI'];
+  const PRESETS = ['HELLO','GOOD DAY','HI FRIENDS',"HI MA'AM/SIR",'HOW ARE YOU','WELCOME TO THE EVENT','OUR PROJECT LIGHT FIDELITY','THANK YOU','MY NAME IS SHREYAS PATRO','MY NAME IS P. ARNAV SUBUDHI'];
 
   // Fast blink codes for the presets: number of quick blinks (keep identical to the .ino)
   const FAST_CODES = {
-    'HELLO': 2, 'GOOD MORNING': 3, 'GOOD AFTERNOON': 4, 'GOOD EVENING': 5, 'HOW ARE YOU': 6,
-    'YOUR NAME': 7, 'LIGHT FIDELITY': 8, 'THANK YOU': 9, 'PLEASE RATE US': 10, 'WELCOME': 11,
-    'MY NAME IS SHREYAS PATRO': 12, 'MY NAME IS P. ARNAV SUBUDHI': 13
+    'HELLO': 2, 'GOOD DAY': 3, 'HI FRIENDS': 4, "HI MA'AM/SIR": 5, 'HOW ARE YOU': 6,
+    'WELCOME TO THE EVENT': 7, 'OUR PROJECT LIGHT FIDELITY': 8, 'THANK YOU': 9,
+    'MY NAME IS SHREYAS PATRO': 10, 'MY NAME IS P. ARNAV SUBUDHI': 11
   };
   const PULSE_ON_MS  = 150;  // each blink: light ON this long
   const PULSE_OFF_MS = 150;  // then OFF this long
